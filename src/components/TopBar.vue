@@ -13,8 +13,13 @@ defineProps({
 
 const emit = defineEmits(["go-desktop"]);
 
-const { state, toggleCluePanel, resetProgress, canUseClueBoard } =
-  useGameState();
+const {
+  state,
+  teamSummary,
+  toggleCluePanel,
+  resetProgress,
+  canUseClueBoard,
+} = useGameState();
 const { progress, loaded: mapLoaded, error: mapError } = usePuzzleMap();
 const { themeIcon, themeLabel, cycleTheme } = useTheme();
 const isTestEnvironment = computed(() => apiEnvironment.value === "test");
@@ -36,7 +41,7 @@ const teamTipsText = computed(() => {
   if (!tips.loaded) {
     return "Tips —";
   }
-  return tips.hasTeam ? `Tips ${tips.balance}` : "Tips 未入队";
+  return tips.hasTeam ? `Tips ${tips.balance}` : "-";
 });
 
 const teamTipsTitle = computed(() => {
@@ -50,6 +55,33 @@ const teamTipsTitle = computed(() => {
   return tips.today
     ? `本队共享 tips；今日已累积 ${tips.today.accrued}/${tips.today.cap}`
     : "本队共享 tips";
+});
+
+const loginStatusText = computed(
+  () => state.user.currentUser?.username || "用户",
+);
+
+const loginStatusTitle = computed(
+  () => `已登录：${state.user.currentUser?.username || "用户"}`,
+);
+
+const teamStatusText = computed(() => {
+  const team = teamSummary.value;
+  if (!team.loaded) {
+    return "队伍：加载中…";
+  }
+  return `队伍：${team.inTeam ? team.name || "队伍" : "无队伍"}`;
+});
+
+const teamStatusTitle = computed(() => {
+  const team = teamSummary.value;
+  if (!team.loaded) {
+    return "正在读取队伍信息…";
+  }
+  if (!team.inTeam) {
+    return "当前账号未加入任何队伍";
+  }
+  return `当前队伍：${team.name || "队伍"}`;
 });
 
 function handleReset() {
@@ -99,9 +131,22 @@ function toggleApiEnvironment() {
       <span class="top-bar__stat" title="已解出题数 / 当前可见题数">
         解出 {{ progress.solvedCount }}/{{ progress.totalPuzzles }}
       </span>
-      <span class="top-bar__stat" :title="teamTipsTitle">
-        {{ teamTipsText }}
-      </span>
+      <div class="top-bar__status">
+        <template v-if="isLoggedIn">
+          <span class="top-bar__stat" :title="teamTipsTitle">
+            {{ teamTipsText }}
+          </span>
+          <span class="top-bar__sep" aria-hidden="true"></span>
+          <span class="top-bar__stat top-bar__stat--user" :title="loginStatusTitle">
+            {{ loginStatusText }}
+          </span>
+          <span class="top-bar__sep" aria-hidden="true"></span>
+          <span class="top-bar__stat" :title="teamStatusTitle">
+            {{ teamStatusText }}
+          </span>
+        </template>
+        <span v-else class="top-bar__stat" title="当前未登录">未登录</span>
+      </div>
       <button
         class="bar-btn"
         :class="{ 'is-active': isTestEnvironment }"
@@ -177,11 +222,37 @@ function toggleApiEnvironment() {
 }
 
 .top-bar__stat {
-  margin-right: 6px;
   font-family: var(--mono);
   font-size: 12px;
   color: var(--text-dim);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.top-bar__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 10px;
+  margin-right: 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-alt);
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.top-bar__sep {
+  width: 1px;
+  height: 12px;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+.top-bar__stat--user {
+  color: var(--text);
 }
 
 @media (max-width: 860px) {
@@ -189,7 +260,8 @@ function toggleApiEnvironment() {
     display: none;
   }
 
-  .top-bar__stat {
+  .top-bar__stat,
+  .top-bar__status {
     display: none;
   }
 }
