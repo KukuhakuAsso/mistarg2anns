@@ -6,6 +6,7 @@ import Taskbar from "@/components/Taskbar.vue";
 import DesktopDock from "@/components/DesktopDock.vue";
 import WindowLayer from "@/components/WindowLayer.vue";
 import ClueBoard from "@/components/ClueBoard.vue";
+import PuzzleMapToast from "@/components/PuzzleMapToast.vue";
 import DragGhost from "@/components/DragGhost.vue";
 import { usePuzzleMap } from "@/composables/usePuzzleMap";
 import { useContestStatus } from "@/composables/useContestStatus";
@@ -317,6 +318,9 @@ function handleSessionLost() {
     </div>
 
     <Taskbar @lock="lockScreen" />
+
+    <!-- 右下角题目结构状态浮层：登录后加载中 / 加载失败提示 -->
+    <PuzzleMapToast />
 
     <Transition name="lock">
       <LockScreen v-if="locked" @unlock="unlock" />

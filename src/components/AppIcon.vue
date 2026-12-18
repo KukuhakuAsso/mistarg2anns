@@ -95,6 +95,7 @@ const ICONS = {
     ],
     "chevron-left": ["M14.5 6l-6 6 6 6"],
     "chevron-right": ["M9.5 6l6 6-6 6"],
+    alert: ["M12 4.5l8.5 15h-17z", "M12 10v4.2", "M12 16.6h.01"],
 };
 
 const props = defineProps({

@@ -211,9 +211,6 @@ onBeforeUnmount(() => {
   <footer class="taskbar" aria-label="任务栏">
     <div class="taskbar__left">
       <span class="taskbar__brand" title="mistarg2anns // 档案终端">
-        <span class="taskbar__brand-mark">
-          <AppIcon name="desktop" :size="15" />
-        </span>
         <span class="taskbar__brand-name">mistarg2anns</span>
         <small>// 档案终端</small>
       </span>
@@ -422,20 +419,10 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 7px;
   flex: none;
+  padding-left: 12px;
   font-family: var(--mono);
   font-size: 12px;
   white-space: nowrap;
-}
-
-.taskbar__brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  color: var(--accent);
 }
 
 .taskbar__brand-name {

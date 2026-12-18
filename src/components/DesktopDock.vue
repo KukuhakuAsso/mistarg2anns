@@ -11,7 +11,7 @@ import { useDesktopWindows } from "@/composables/useDesktopWindows";
 import { useContestStatus } from "@/composables/useContestStatus";
 
 const { state, markFolderVisited } = useGameState();
-const { folders, loading } = usePuzzleMap();
+const { folders } = usePuzzleMap();
 const { windows } = useDesktopWindows();
 const { status: contestStatus } = useContestStatus();
 
@@ -111,12 +111,6 @@ function folderStatus(folder) {
           aria-hidden="true"
         />
       </button>
-      <span
-        v-if="loading && !folders.length"
-        class="desktop-dock__state"
-      >
-        正在加载…
-      </span>
     </template>
   </aside>
 </template>
@@ -243,14 +237,6 @@ function folderStatus(folder) {
 
 .dock-item__badge--done {
   background: #3f9f6a;
-}
-
-.desktop-dock__state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.7);
 }
 
 @media (max-width: 700px) {

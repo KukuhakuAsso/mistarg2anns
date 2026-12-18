@@ -53,6 +53,10 @@
     --win-border: rgba(0, 0, 0, 0.16);
     --win-shadow:
         0 22px 60px rgba(15, 23, 42, 0.3), 0 2px 10px rgba(15, 23, 42, 0.16);
+    --win-toast-bg: color-mix(in srgb, var(--surface) 90%, #eef3fa 10%);
+    --win-toast-border: rgba(0, 0, 0, 0.12);
+    --win-toast-shadow:
+        0 16px 40px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.12);
     /* --card-w / --card-h 不在样式表里声明：main.js 启动时从 src/config/board.js 注入 */
 
     --sans: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
@@ -101,6 +105,10 @@ html.dark {
     --win-border: rgba(255, 255, 255, 0.14);
     --win-shadow:
         0 24px 64px rgba(0, 0, 0, 0.55), 0 2px 10px rgba(0, 0, 0, 0.4);
+    --win-toast-bg: color-mix(in srgb, var(--surface) 88%, #ffffff 12%);
+    --win-toast-border: rgba(255, 255, 255, 0.14);
+    --win-toast-shadow:
+        0 18px 44px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
 
     color-scheme: dark;
 }
