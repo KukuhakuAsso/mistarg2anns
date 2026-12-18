@@ -17,6 +17,11 @@ import NameStatus from "@/components/NameStatus.vue";
 import StatusMessage from "@/components/StatusMessage.vue";
 import UserTabs from "@/components/UserTabs.vue";
 
+// 嵌入倒计时页等场景时隐藏页面级的用户导航，保留全部登录 / 注册 / 账户功能。
+defineProps({
+  embedded: { type: Boolean, default: false },
+});
+
 // 注册视图的状态与逻辑，包括登录、注册、用户名修改等功能。
 const { state, applyAccountSnapshot, consumeSessionNotice } = useGameState();
 // 当前的认证模式：login = 登录，register = 注册。
@@ -1084,7 +1089,7 @@ async function handleLogout(allDevices = false) {
 </style>
 
 <template>
-  <section class="page-shell">
+  <section class="page-shell" :class="{ 'page-shell--embedded': embedded }">
     <header class="page-shell__head">
       <div class="page-shell__title">
         <p class="page-shell__eyebrow">账户</p>
@@ -1092,7 +1097,7 @@ async function handleLogout(allDevices = false) {
       </div>
     </header>
 
-    <UserTabs />
+    <UserTabs v-if="!embedded" />
 
     <div class="page-shell__body">
       <div
@@ -1384,6 +1389,16 @@ async function handleLogout(allDevices = false) {
   flex-direction: column;
   gap: 18px;
   min-height: 100%;
+}
+
+.page-shell--embedded {
+  min-height: 0;
+  gap: 12px;
+}
+
+.page-shell--embedded .page-shell__head {
+  width: min(560px, 100%);
+  align-self: center;
 }
 
 .page-shell__head {

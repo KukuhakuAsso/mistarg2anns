@@ -25,6 +25,7 @@ function normalizePath(input) {
 // 功能页名单：路由名与路径片段一致（"team" ⇄ "/team"），是这份映射的唯一来源 ——
 // 路由解析、App 的视图白名单与菜单跳转都读它，新增功能页只需在这里加一项。
 export const FEATURE_ROUTES = new Set([
+  "countdown",
   "register",
   "team",
   "messages",

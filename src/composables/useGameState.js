@@ -385,6 +385,21 @@ const poolClues = computed(() => {
 
 // ---------- 队伍派生状态 ----------
 
+// 派生：顶栏用的队伍摘要。来源是 GET /api/me/status 的 team 块（登录后 App 立即拉取并轮询），
+// 不依赖只在进入队伍页 / 队伍操作后才拉取的 /api/team/me（state.user.team）。
+const teamSummary = computed(() => {
+  if (!state.user.currentUser || !state.accountStatus.loaded) {
+    return { loaded: false, inTeam: false, teamId: null, name: "" };
+  }
+  const team = state.accountStatus.team;
+  return {
+    loaded: true,
+    inTeam: Boolean(team),
+    teamId: team?.teamId ?? null,
+    name: team?.teamName ?? "",
+  };
+});
+
 // 派生：当前队伍对象；未入队时为 null。
 const currentTeam = computed(() => state.user.team.team);
 
@@ -781,6 +796,7 @@ async function createTeam(name, intro = "") {
       intro: String(intro ?? "").trim(),
     });
     await loadMyTeam();
+    await refreshAccountStatus();
     await mapState.refresh();
     return { ok: true, message: `队伍「${validation.value}」创建成功。` };
   } catch (error) {
@@ -814,7 +830,10 @@ async function joinTeam(code) {
     const data = response?.data ?? {};
     await loadMyTeam();
     // 直接入队才算门禁变化；只是提交申请的话队伍没变，不用重拉
-    if (data.joined) await mapState.refresh();
+    if (data.joined) {
+      await refreshAccountStatus();
+      await mapState.refresh();
+    }
     return {
       ok: true,
       joined: Boolean(data.joined),
@@ -864,6 +883,7 @@ async function leaveTeam() {
     const response = await teamApi.leaveTeam();
     const dissolved = Boolean(response?.data?.dissolved);
     await loadMyTeam();
+    await refreshAccountStatus();
     await mapState.refresh();
     return {
       ok: true,
@@ -963,6 +983,7 @@ async function dissolveTeam() {
   try {
     await teamApi.dissolveTeam();
     await loadMyTeam();
+    await refreshAccountStatus();
     await mapState.refresh();
     return { ok: true, message: "队伍已解散。" };
   } catch (error) {
@@ -1191,6 +1212,7 @@ export function useGameState() {
     boardClues,
     poolClues,
     // 队伍派生状态
+    teamSummary,
     currentTeam,
     myJoinRequest,
     isTeamCaptain,
