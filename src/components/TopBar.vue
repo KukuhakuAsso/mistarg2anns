@@ -5,7 +5,9 @@ import AppIcon from "@/components/AppIcon.vue";
 import { useGameState } from "@/composables/useGameState";
 import { usePuzzleMap } from "@/composables/usePuzzleMap";
 import { useTheme } from "@/composables/useTheme";
+import { useContestStatus } from "@/composables/useContestStatus";
 import { apiConfig, apiEnvironment, setApiEnvironment } from "@/config/api";
+import { router } from "@/router";
 
 defineProps({
   inFolder: { type: Boolean, default: false },
@@ -24,6 +26,10 @@ const { progress, loaded: mapLoaded, error: mapError } = usePuzzleMap();
 const { themeIcon, themeLabel, cycleTheme } = useTheme();
 const isTestEnvironment = computed(() => apiEnvironment.value === "test");
 const testEnvironmentAvailable = Boolean(apiConfig.testTicket);
+const { testNotStarted, toggleTestNotStarted } = useContestStatus();
+// 未开赛模拟只用于开发 / 测试环境，生产构建默认不可用。
+const testNotStartedAvailable =
+  import.meta.env.DEV || testEnvironmentAvailable;
 
 // 线索栏可用性（已登录 + 进入游戏）与展开状态由 useGameState 统一判定/维护，
 // 这里只负责按钮的禁用态与提示文案。
@@ -94,6 +100,17 @@ function handleReset() {
 function toggleApiEnvironment() {
   setApiEnvironment(isTestEnvironment.value ? "production" : "test");
 }
+
+function handleToggleTestNotStarted() {
+  const active = toggleTestNotStarted();
+  if (active) {
+    router.goToRoute("/countdown");
+    return;
+  }
+  if (router.currentRoute.name === "countdown") {
+    router.backToDesktop();
+  }
+}
 </script>
 
 <template>
@@ -162,6 +179,24 @@ function toggleApiEnvironment() {
         @click="toggleApiEnvironment"
       >
         <span>{{ isTestEnvironment ? "测试环境" : "正式环境" }}</span>
+      </button>
+      <button
+        class="bar-btn"
+        :class="{ 'is-active': testNotStarted }"
+        type="button"
+        role="switch"
+        :aria-checked="testNotStarted"
+        :disabled="!testNotStartedAvailable"
+        :title="
+          !testNotStartedAvailable
+            ? '未开赛模拟仅开发 / 测试环境可用'
+            : testNotStarted
+              ? '关闭未开赛模拟，恢复服务器真实比赛状态'
+              : '本地模拟比赛未开赛并打开倒计时页（仅前端生效，不改服务器开赛时间）'
+        "
+        @click="handleToggleTestNotStarted"
+      >
+        <span>{{ testNotStarted ? "未开赛模拟中" : "测试未开赛" }}</span>
       </button>
       <button
         class="bar-btn"

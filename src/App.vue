@@ -5,6 +5,7 @@ import TopBar from "@/components/TopBar.vue";
 import ClueBoard from "@/components/ClueBoard.vue";
 import DragGhost from "@/components/DragGhost.vue";
 import DesktopView from "@/views/DesktopView.vue";
+import CountdownView from "@/views/CountdownView.vue";
 import FolderView from "@/views/FolderView.vue";
 import RegisterView from "@/views/RegisterView.vue";
 import TeamView from "@/views/TeamView.vue";
@@ -18,6 +19,7 @@ import ChangePasswordView from "@/views/ChangePasswordView.vue";
 import ForgotPasswordView from "@/views/ForgotPasswordView.vue";
 import AppealView from "@/views/AppealView.vue";
 import { usePuzzleMap } from "@/composables/usePuzzleMap";
+import { useContestStatus } from "@/composables/useContestStatus";
 import { useClueBoardSync } from "@/composables/useClueBoardSync";
 import { FEATURE_ROUTES, router } from "@/router";
 import { useGameState } from "@/composables/useGameState";
@@ -36,9 +38,18 @@ const {
 const {
   folders: puzzleFolders,
   load: loadPuzzleMap,
+  refresh: refreshPuzzleMap,
   reset: resetPuzzleMap,
   loading: mapLoading,
 } = usePuzzleMap();
+// 比赛状态（GET /api/contest/status，公开只读）：开赛前由倒计时页接管默认首页。
+const {
+  status: contestStatus,
+  started: contestStarted,
+  load: loadContestStatus,
+  refresh: refreshContestStatus,
+} = useContestStatus();
+loadContestStatus();
 // 线索栏快照
 const {
   pull: pullClueBoard,
@@ -50,8 +61,13 @@ const {
 // 当前路由对象（hash 路由维护的全局响应式状态），下面的派生判断都基于它。
 const currentRoute = computed(() => router.currentRoute);
 
-// 未登录也能访问的路由：桌面、登录注册、找回密码。
-const PUBLIC_ROUTES = new Set(["desktop", "register", "forgot"]);
+// 未登录也能访问的路由：桌面、开赛前倒计时、登录注册、找回密码。
+const PUBLIC_ROUTES = new Set([
+  "desktop",
+  "countdown",
+  "register",
+  "forgot",
+]);
 // 封禁后仍可访问的路由：在公开路由之外再加申诉页（解封前唯一能用的接口是 /me/*）。
 const BAN_SAFE_ROUTES = new Set([...PUBLIC_ROUTES, "appeal"]);
 
@@ -78,7 +94,10 @@ watch(
 
 // 服务端数据轮询：未读角标、队伍 tips 余额与账号处罚状态
 const UNREAD_POLL_MS = 60000;
+// 比赛状态轮询：管理员可能临时调整开赛时间，定时刷新倒计时依据
+const CONTEST_POLL_MS = 60000;
 let unreadTimer = null;
+let contestTimer = null;
 
 function refreshBadgeIfLoggedIn() {
   if (state.user.currentUser) {
@@ -91,6 +110,7 @@ function refreshBadgeIfLoggedIn() {
 function handleVisibilityChange() {
   if (!document.hidden) {
     refreshBadgeIfLoggedIn();
+    refreshContestStatus();
     // 别的设备可能刚改过线索栏：回到页面时补一次 GET，并且有本地改动就试着上传
     pullClueBoard();
     flushClueBoard();
@@ -128,6 +148,29 @@ watch(
 // map 回来后用它补全同步卡片的标题 / 封面（boardLabels 不同步，只补在板面上的卡）。
 watch(puzzleFolders, () => hydrateClueBoardLabels());
 
+// 开赛时刻到达后：倒计时功能页回到默认首页；已登录用户重拉题目结构以解除「未开赛」门禁。
+// 只在确实观察到过「未开赛」再变为「已开赛」时触发，避免已开赛环境下首屏多拉一次 map。
+let contestPendingObserved = false;
+watch(
+  [() => contestStatus.value.loaded, contestStarted],
+  ([loaded, started]) => {
+    if (!loaded) return;
+    if (!started) {
+      contestPendingObserved = true;
+      return;
+    }
+    if (!contestPendingObserved) return;
+    contestPendingObserved = false;
+    if (currentRoute.value.name === "countdown") {
+      router.backToDesktop();
+    }
+    if (state.user.currentUser) {
+      refreshPuzzleMap();
+    }
+  },
+  { immediate: true },
+);
+
 onMounted(() => {
   refreshBadgeIfLoggedIn();
   if (state.user.currentUser) {
@@ -139,6 +182,11 @@ onMounted(() => {
       refreshBadgeIfLoggedIn();
     }
   }, UNREAD_POLL_MS);
+  contestTimer = window.setInterval(() => {
+    if (!document.hidden) {
+      refreshContestStatus();
+    }
+  }, CONTEST_POLL_MS);
   document.addEventListener("visibilitychange", handleVisibilityChange);
   // 任意接口返回 403 E_BANNED / 会话彻底失效时，按情况登出或收敛到申诉页
   window.addEventListener("mistarg:banned", handleBanned);
@@ -149,6 +197,10 @@ onBeforeUnmount(() => {
   if (unreadTimer !== null) {
     clearInterval(unreadTimer);
     unreadTimer = null;
+  }
+  if (contestTimer !== null) {
+    clearInterval(contestTimer);
+    contestTimer = null;
   }
   document.removeEventListener("visibilitychange", handleVisibilityChange);
   window.removeEventListener("mistarg:banned", handleBanned);
@@ -219,6 +271,23 @@ const activeFeature = computed(() =>
   FEATURE_ROUTES.has(currentRoute.value.name) ? currentRoute.value.name : null,
 );
 
+// 比赛未开赛时，默认首页由倒计时页接管；封禁账号保持原有桌面 / 申诉流转。
+const showCountdownHome = computed(
+  () =>
+    currentRoute.value.name === "desktop" &&
+    contestStatus.value.loaded &&
+    !contestStatus.value.started &&
+    !state.accountStatus?.banned,
+);
+
+// 默认首页等待开赛状态首次返回时先占位，避免先闪一下正常桌面。
+const contestStatusPending = computed(
+  () =>
+    currentRoute.value.name === "desktop" &&
+    !contestStatus.value.loaded &&
+    !contestStatus.value.error,
+);
+
 // 是否处于某个页面内部（非桌面），用于让 TopBar 显示返回入口。
 const inFolder = computed(
   () => currentRoute.value.name !== "desktop" && currentRoute.value.name !== "",
@@ -255,6 +324,7 @@ function backToDesktop() {
           :folder="activeFolder"
           @close="backToDesktop"
         />
+        <CountdownView v-else-if="activeFeature === 'countdown'" />
         <RegisterView v-else-if="activeFeature === 'register'" />
         <TeamView v-else-if="activeFeature === 'team'" />
         <MessageView v-else-if="activeFeature === 'messages'" />
@@ -274,6 +344,10 @@ function backToDesktop() {
         <ForgotPasswordView v-else-if="activeFeature === 'forgot'" />
         <section v-else-if="folderPending" class="app-state">
           正在加载题目结构…
+        </section>
+        <CountdownView v-else-if="showCountdownHome" />
+        <section v-else-if="contestStatusPending" class="app-state">
+          正在获取比赛状态…
         </section>
         <DesktopView v-else @open="openFolder" @open-page="openFeature" />
       </main>

@@ -14,6 +14,11 @@ import StatusMessage from "@/components/StatusMessage.vue";
 import UserTabs from "@/components/UserTabs.vue";
 import TeamSubmissions from "@/components/team/TeamSubmissions.vue";
 
+// 嵌入倒计时页等场景时隐藏页面级的用户导航，保留全部队伍操作。
+defineProps({
+  embedded: { type: Boolean, default: false },
+});
+
 const {
   state,
   currentTeam,
@@ -288,7 +293,7 @@ function handleTransfer(member) {
 </script>
 
 <template>
-  <section class="page-shell">
+  <section class="page-shell" :class="{ 'page-shell--embedded': embedded }">
     <header class="page-shell__head">
       <div class="page-shell__title">
         <p class="page-shell__eyebrow">队伍管理</p>
@@ -305,7 +310,7 @@ function handleTransfer(member) {
       </button>
     </header>
 
-    <UserTabs />
+    <UserTabs v-if="!embedded" />
 
     <!-- 队伍封禁：只冻结参赛与队伍结构，读信 / 求提示后续动作 / 账号设置不受影响；队长可代表队伍申诉 -->
     <div v-if="isLoggedIn && teamBanned" class="banned-banner">
@@ -626,6 +631,16 @@ function handleTransfer(member) {
   flex-direction: column;
   gap: 18px;
   min-height: 100%;
+}
+
+.page-shell--embedded {
+  min-height: 0;
+  gap: 12px;
+}
+
+.page-shell--embedded .page-shell__head {
+  width: min(700px, 100%);
+  align-self: center;
 }
 
 .page-shell__head {
