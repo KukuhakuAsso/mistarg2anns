@@ -15,7 +15,6 @@ import { BAN_SCOPE_TEAM, resolveErrorBanScope } from "@/utils/banScope";
 import { loginWithPassword } from "@/config/auth";
 import NameStatus from "@/components/NameStatus.vue";
 import StatusMessage from "@/components/StatusMessage.vue";
-import UserTabs from "@/components/UserTabs.vue";
 
 // 嵌入倒计时页等场景时隐藏页面级的用户导航，保留全部登录 / 注册 / 账户功能。
 defineProps({
@@ -633,11 +632,16 @@ function enterVerifyStep(email, message, tone) {
   setAuthMessage(tone, message);
 }
 
-// 第一步：邮箱格式与人机验证通过即请求发送验证码。
+// 第一步：完整校验注册表单（用户名 / 邮箱 / 可选密码与确认密码）与人机验证后请求发送验证码。
 // 该邮箱已有未消费的码时后端回 429 REG_VERIFY_PENDING：按「已发送」进第二步；
 // 其余 429（冷却 / 今日额度）是失败，按服务端给的秒数倒计时。
 async function sendRegisterCode() {
   if (authSubmitting.value) {
+    return;
+  }
+
+  // 发码前先校验整张表单，避免只填了密码未填确认密码等无效表单也能发出验证码。
+  if (!validateRegisterForm()) {
     return;
   }
 
@@ -1096,8 +1100,6 @@ async function handleLogout(allDevices = false) {
         <h1>登录 / 注册</h1>
       </div>
     </header>
-
-    <UserTabs v-if="!embedded" />
 
     <div class="page-shell__body">
       <div

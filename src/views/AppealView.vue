@@ -15,7 +15,6 @@ import { messageApi } from "@/api/message";
 import AttachmentPicker from "@/components/AttachmentPicker.vue";
 import AttachmentGallery from "@/components/AttachmentGallery.vue";
 import StatusMessage from "@/components/StatusMessage.vue";
-import UserTabs from "@/components/UserTabs.vue";
 
 const { state, refreshAccountStatus } = useGameState();
 
@@ -485,7 +484,6 @@ onBeforeUnmount(() => {
       </button>
     </header>
 
-    <UserTabs />
 
     <div class="page-shell__body">
       <div class="panel-card panel-card--wide">

@@ -87,7 +87,8 @@ function createDefaultState() {
       },
     },
     ui: {
-      cluePanelOpen: true,
+      // 线索栏默认收起，由任务栏按钮主动展开；展开状态不跨页面加载持久化。
+      cluePanelOpen: false,
       theme: "system", // system | light | dark
     },
   };
@@ -246,7 +247,11 @@ function loadState() {
       user: {
         ...fallback.user,
       },
-      ui: { ...fallback.ui, ...(saved.ui ?? {}) },
+      // 只恢复主题等界面偏好；线索栏展开状态不再从旧存档恢复（旧版默认 true）。
+      ui: {
+        ...fallback.ui,
+        theme: saved.ui?.theme ?? fallback.ui.theme,
+      },
     };
   } catch (error) {
     console.warn("[mistarg2anns] 读取本地进度失败，已使用初始状态", error);
@@ -265,7 +270,8 @@ watch(
       const persistedState = {
         visitedFolders: value.visitedFolders,
         unreadMessages: value.unreadMessages,
-        ui: value.ui,
+        // 只持久化主题；线索栏展开状态仅属于当前会话。
+        ui: { theme: value.ui.theme },
       };
 
       localStorage.setItem(STORAGE_KEY, JSON.stringify(persistedState));

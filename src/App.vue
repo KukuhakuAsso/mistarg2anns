@@ -1,27 +1,17 @@
 <script setup>
-// 伪桌面布局：顶部设置栏 + 主界面（档案） + 右侧线索栏。
-import { computed, onBeforeUnmount, onMounted, watch } from "vue";
-import TopBar from "@/components/TopBar.vue";
+// Win11 风格桌面壳：锁屏 → 桌面（左侧启动栏 + 窗口层 + 右侧线索栏 + 底部任务栏）。
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import LockScreen from "@/components/LockScreen.vue";
+import Taskbar from "@/components/Taskbar.vue";
+import DesktopDock from "@/components/DesktopDock.vue";
+import WindowLayer from "@/components/WindowLayer.vue";
 import ClueBoard from "@/components/ClueBoard.vue";
 import DragGhost from "@/components/DragGhost.vue";
-import DesktopView from "@/views/DesktopView.vue";
-import CountdownView from "@/views/CountdownView.vue";
-import FolderView from "@/views/FolderView.vue";
-import RegisterView from "@/views/RegisterView.vue";
-import TeamView from "@/views/TeamView.vue";
-import MessageView from "@/views/MessageView.vue";
-import MilestoneView from "@/views/MilestoneView.vue";
-import ArchiveSearchView from "@/views/ArchiveSearchView.vue";
-import CommunicationView from "@/views/CommunicationView.vue";
-import ToolsView from "@/views/ToolsView.vue";
-import TimelineView from "@/views/TimelineView.vue";
-import ChangePasswordView from "@/views/ChangePasswordView.vue";
-import ForgotPasswordView from "@/views/ForgotPasswordView.vue";
-import AppealView from "@/views/AppealView.vue";
 import { usePuzzleMap } from "@/composables/usePuzzleMap";
 import { useContestStatus } from "@/composables/useContestStatus";
 import { useClueBoardSync } from "@/composables/useClueBoardSync";
-import { FEATURE_ROUTES, router } from "@/router";
+import { useDesktopWindows } from "@/composables/useDesktopWindows";
+import { router } from "@/router";
 import { useGameState } from "@/composables/useGameState";
 import { BAN_SCOPE_TEAM, resolveBanScope } from "@/utils/banScope";
 
@@ -34,15 +24,16 @@ const {
   markTeamBanned,
   forceLogout,
 } = useGameState();
-// 题目结构（stage1 目录 → stage2 题目）是服务端权威数据，档案页的路由参数要在这里解出。
+
+// 题目结构（stage1 目录 → stage2 题目）是服务端权威数据，档案窗口与启动栏都依赖它。
 const {
   folders: puzzleFolders,
   load: loadPuzzleMap,
   refresh: refreshPuzzleMap,
   reset: resetPuzzleMap,
-  loading: mapLoading,
 } = usePuzzleMap();
-// 比赛状态（GET /api/contest/status，公开只读）：开赛前由倒计时页接管默认首页。
+
+// 比赛状态（GET /api/contest/status，公开只读）：未开赛时自动打开倒计时窗口。
 const {
   status: contestStatus,
   started: contestStarted,
@@ -50,6 +41,7 @@ const {
   refresh: refreshContestStatus,
 } = useContestStatus();
 loadContestStatus();
+
 // 线索栏快照
 const {
   pull: pullClueBoard,
@@ -58,6 +50,29 @@ const {
   reset: resetClueBoard,
   hydrateFromMap: hydrateClueBoardLabels,
 } = useClueBoardSync();
+
+const {
+  windows,
+  bindStage,
+  clampAllWindows,
+  syncRouteToWindows,
+  syncFolderTitles,
+  closeWindowAndRoute,
+  closeWindowsExcept,
+} = useDesktopWindows();
+
+const stageEl = ref(null);
+// 每次页面加载都先停在锁屏，点击或按键后进入桌面。
+const locked = ref(true);
+
+function unlock() {
+  locked.value = false;
+}
+
+function lockScreen() {
+  locked.value = true;
+}
+
 // 当前路由对象（hash 路由维护的全局响应式状态），下面的派生判断都基于它。
 const currentRoute = computed(() => router.currentRoute);
 
@@ -70,24 +85,29 @@ const PUBLIC_ROUTES = new Set([
 ]);
 // 封禁后仍可访问的路由：在公开路由之外再加申诉页（解封前唯一能用的接口是 /me/*）。
 const BAN_SAFE_ROUTES = new Set([...PUBLIC_ROUTES, "appeal"]);
+// 登出后仍可保留的窗口（公开功能窗口，不含受登录保护的档案目录）。
+const PUBLIC_WINDOW_ROUTES = new Set(["countdown", "register", "forgot"]);
 
-// 访问守卫
+// 访问守卫 + 路由同步窗口：确认路由合法后，让当前路由对应的窗口打开 / 聚焦；
+// 桌面路由表示显示桌面（最小化全部窗口）。
 watch(
   () => [
     currentRoute.value.name,
+    currentRoute.value.path,
     state.user.currentUser,
     state.accountStatus?.banned,
   ],
-  ([routeName, currentUser, banned]) => {
+  ([routeName, , currentUser, banned]) => {
     if (!currentUser) {
       if (!PUBLIC_ROUTES.has(routeName)) {
         router.goToRoute("/register");
+        return;
       }
+    } else if (banned && !BAN_SAFE_ROUTES.has(routeName)) {
+      router.goToRoute("/appeal");
       return;
     }
-    if (banned && !BAN_SAFE_ROUTES.has(routeName)) {
-      router.goToRoute("/appeal");
-    }
+    syncRouteToWindows(router.currentRoute);
   },
   { immediate: true },
 );
@@ -98,6 +118,7 @@ const UNREAD_POLL_MS = 60000;
 const CONTEST_POLL_MS = 60000;
 let unreadTimer = null;
 let contestTimer = null;
+let stageResizeObserver = null;
 
 function refreshBadgeIfLoggedIn() {
   if (state.user.currentUser) {
@@ -120,7 +141,7 @@ function handleVisibilityChange() {
 // 登录 / 切换账号后立即刷新一次角标、队伍 tips 与处罚状态。
 watch(
   () => state.user.currentUser,
-  (currentUser) => {
+  (currentUser, previousUser) => {
     if (currentUser) {
       refreshUnreadSummary();
       refreshTeamTips();
@@ -132,7 +153,19 @@ watch(
       // 登出 / 换账号：清掉上一个账号的解锁进度
       resetPuzzleMap();
       resetClueBoard();
+      // 受登录保护的功能 / 档案窗口一并关闭，仅保留公开窗口。
+      if (previousUser) {
+        closeWindowsExcept(PUBLIC_WINDOW_ROUTES);
+      }
     }
+  },
+);
+
+// 封禁（个人 / 队伍）后只保留申诉、登录、倒计时等安全窗口。
+watch(
+  () => Boolean(state.accountStatus?.banned),
+  (banned) => {
+    if (banned) closeWindowsExcept(BAN_SAFE_ROUTES);
   },
 );
 
@@ -145,25 +178,35 @@ watch(
   () => scheduleClueBoardFlush(),
 );
 
-// map 回来后用它补全同步卡片的标题 / 封面（boardLabels 不同步，只补在板面上的卡）。
-watch(puzzleFolders, () => hydrateClueBoardLabels());
+// map 回来后用它补全同步卡片的标题 / 封面，并更新已打开档案窗口的标题。
+watch(puzzleFolders, (folders) => {
+  hydrateClueBoardLabels();
+  syncFolderTitles(folders);
+});
 
-// 开赛时刻到达后：倒计时功能页回到默认首页；已登录用户重拉题目结构以解除「未开赛」门禁。
-// 只在确实观察到过「未开赛」再变为「已开赛」时触发，避免已开赛环境下首屏多拉一次 map。
+// 未开赛：解锁进入桌面后自动打开倒计时窗口（只自动弹一次）；
+// 开赛时刻到达后关闭倒计时窗口，并给已登录用户重拉题目结构以解除「未开赛」门禁。
 let contestPendingObserved = false;
+let countdownAutoHandled = false;
 watch(
-  [() => contestStatus.value.loaded, contestStarted],
-  ([loaded, started]) => {
+  [() => contestStatus.value.loaded, contestStarted, locked],
+  ([loaded, started, isLocked]) => {
     if (!loaded) return;
     if (!started) {
       contestPendingObserved = true;
+      if (isLocked || countdownAutoHandled) return;
+      countdownAutoHandled = true;
+      if (router.currentRoute.name === "desktop") {
+        router.goToRoute("/countdown");
+      }
       return;
     }
     if (!contestPendingObserved) return;
     contestPendingObserved = false;
-    if (currentRoute.value.name === "countdown") {
-      router.backToDesktop();
-    }
+    const countdownWin = windows.find(
+      (win) => win.kind === "feature" && win.key === "countdown",
+    );
+    if (countdownWin) closeWindowAndRoute(countdownWin.id);
     if (state.user.currentUser) {
       refreshPuzzleMap();
     }
@@ -172,6 +215,12 @@ watch(
 );
 
 onMounted(() => {
+  bindStage(stageEl.value);
+  window.addEventListener("resize", clampAllWindows);
+  if (typeof ResizeObserver !== "undefined" && stageEl.value) {
+    stageResizeObserver = new ResizeObserver(() => clampAllWindows());
+    stageResizeObserver.observe(stageEl.value);
+  }
   refreshBadgeIfLoggedIn();
   if (state.user.currentUser) {
     loadPuzzleMap();
@@ -202,6 +251,11 @@ onBeforeUnmount(() => {
     clearInterval(contestTimer);
     contestTimer = null;
   }
+  if (stageResizeObserver) {
+    stageResizeObserver.disconnect();
+    stageResizeObserver = null;
+  }
+  window.removeEventListener("resize", clampAllWindows);
   document.removeEventListener("visibilitychange", handleVisibilityChange);
   window.removeEventListener("mistarg:banned", handleBanned);
   window.removeEventListener("mistarg:session-lost", handleSessionLost);
@@ -248,113 +302,25 @@ function handleSessionLost() {
   if (!state.user.currentUser) return;
   forceLogout("登录状态已失效，请重新登录。");
 }
-
-// 当前打开的档案：仅 #/folder/:id 命中，未知 id（未解锁 / 已删除）视为未打开。
-const activeFolder = computed(() =>
-  currentRoute.value.name === "folder"
-    ? (puzzleFolders.value.find(
-        (folder) => folder.id === currentRoute.value.params.folderId,
-      ) ?? null)
-    : null,
-);
-
-// 路由指向档案但 map 还在路上：先显示加载态，避免闪一下桌面再跳回来。
-const folderPending = computed(
-  () =>
-    currentRoute.value.name === "folder" &&
-    !activeFolder.value &&
-    mapLoading.value,
-);
-
-// 当前功能页名（模板据此挑选视图组件）；只有登记在 router 名单里的才算，其余返回 null 落回桌面。
-const activeFeature = computed(() =>
-  FEATURE_ROUTES.has(currentRoute.value.name) ? currentRoute.value.name : null,
-);
-
-// 比赛未开赛时，默认首页由倒计时页接管；封禁账号保持原有桌面 / 申诉流转。
-const showCountdownHome = computed(
-  () =>
-    currentRoute.value.name === "desktop" &&
-    contestStatus.value.loaded &&
-    !contestStatus.value.started &&
-    !state.accountStatus?.banned,
-);
-
-// 默认首页等待开赛状态首次返回时先占位，避免先闪一下正常桌面。
-const contestStatusPending = computed(
-  () =>
-    currentRoute.value.name === "desktop" &&
-    !contestStatus.value.loaded &&
-    !contestStatus.value.error,
-);
-
-// 是否处于某个页面内部（非桌面），用于让 TopBar 显示返回入口。
-const inFolder = computed(
-  () => currentRoute.value.name !== "desktop" && currentRoute.value.name !== "",
-);
-
-// 打开指定档案。
-function openFolder(folderId) {
-  router.goToRoute(`/folder/${folderId}`);
-}
-
-// 打开功能页（功能名即路径片段）；未登记的功能名静默忽略。
-function openFeature(featureName) {
-  if (FEATURE_ROUTES.has(featureName)) {
-    router.goToRoute(`/${featureName}`);
-  }
-}
-
-// 返回桌面。
-function backToDesktop() {
-  router.backToDesktop();
-}
 </script>
 
 <template>
   <div class="app">
-    <TopBar :in-folder="inFolder" @go-desktop="backToDesktop" />
-
     <div class="app-body">
-      <main class="app-main">
-        <!-- 视图切换优先级：档案页 > 功能页（activeFeature）> 桌面 -->
-        <FolderView
-          v-if="activeFolder"
-          :key="activeFolder.id"
-          :folder="activeFolder"
-          @close="backToDesktop"
-        />
-        <CountdownView v-else-if="activeFeature === 'countdown'" />
-        <RegisterView v-else-if="activeFeature === 'register'" />
-        <TeamView v-else-if="activeFeature === 'team'" />
-        <MessageView v-else-if="activeFeature === 'messages'" />
-        <MilestoneView v-else-if="activeFeature === 'milestone'" />
-        <ArchiveSearchView v-else-if="activeFeature === 'archive'" />
-        <CommunicationView v-else-if="activeFeature === 'communication'" />
-        <ToolsView v-else-if="activeFeature === 'tools'" />
-        <TimelineView
-          v-else-if="activeFeature === 'timeline'"
-          @close="backToDesktop"
-        />
-        <ChangePasswordView
-          v-else-if="activeFeature === 'password'"
-          @close="backToDesktop"
-        />
-        <AppealView v-else-if="activeFeature === 'appeal'" />
-        <ForgotPasswordView v-else-if="activeFeature === 'forgot'" />
-        <section v-else-if="folderPending" class="app-state">
-          正在加载题目结构…
-        </section>
-        <CountdownView v-else-if="showCountdownHome" />
-        <section v-else-if="contestStatusPending" class="app-state">
-          正在获取比赛状态…
-        </section>
-        <DesktopView v-else @open="openFolder" @open-page="openFeature" />
+      <main ref="stageEl" class="desktop-stage">
+        <DesktopDock />
+        <WindowLayer />
       </main>
 
-      <!-- 线索栏与拖拽浮层挂在外层，任何视图下都可用 -->
+      <!-- 线索栏常驻右侧可展开侧栏，任务栏提供开关 -->
       <ClueBoard />
     </div>
+
+    <Taskbar @lock="lockScreen" />
+
+    <Transition name="lock">
+      <LockScreen v-if="locked" @unlock="unlock" />
+    </Transition>
 
     <DragGhost />
   </div>
@@ -365,6 +331,7 @@ function backToDesktop() {
   display: flex;
   flex-direction: column;
   height: 100%;
+  overflow: hidden;
   background: var(--bg);
 }
 
@@ -375,16 +342,28 @@ function backToDesktop() {
   min-height: 0;
 }
 
-.app-main {
+.desktop-stage {
+  position: relative;
   flex: 1;
   min-width: 0;
-  padding: 24px 28px 32px;
-  overflow-y: auto;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--wallpaper) center / cover no-repeat;
+  isolation: isolate;
 }
 
-.app-state {
-  padding: 24px 4px;
-  font-size: 13px;
-  color: var(--text-dim);
+.desktop-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgba(255, 255, 255, 0.08),
+      transparent 55%
+    ),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.14), transparent 30%, rgba(0, 0, 0, 0.22));
 }
 </style>

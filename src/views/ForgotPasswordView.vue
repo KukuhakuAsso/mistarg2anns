@@ -2,12 +2,21 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { authApi } from "@/api/auth";
 import { useGameState } from "@/composables/useGameState";
+import { useContestStatus } from "@/composables/useContestStatus";
 import { useStatusMessage } from "@/composables/useStatusMessage";
 import { extractErrorMessage, extractFieldMessages } from "@/utils/errors";
 import { router } from "@/router";
 import StatusMessage from "@/components/StatusMessage.vue";
 
 const { state } = useGameState();
+const { status: contestStatus } = useContestStatus();
+
+// 重置成功后回到登录入口：未开赛时倒计时页承担登录入口，开赛后才回到普通登录窗口。
+const authLandingRoute = computed(() =>
+  contestStatus.value.loaded && !contestStatus.value.started
+    ? "/countdown"
+    : "/register",
+);
 
 // 当前步骤：request = 填邮箱发送重置邮件，reset = 填令牌并设置新密码。
 const step = ref("request");
@@ -342,7 +351,7 @@ async function submitResetPassword() {
       if (isLoggedIn.value) {
         state.user.currentUser = null;
       }
-      router.goToRoute("/register");
+      router.goToRoute(authLandingRoute.value);
     }, 800);
   } catch (error) {
     const payload = error?.payload ?? {};
@@ -363,11 +372,6 @@ async function submitResetPassword() {
   } finally {
     submitting.value = false;
   }
-}
-
-// 返回登录 / 注册页。
-function goBackToLogin() {
-  router.goToRoute("/register");
 }
 
 // 退回第一步：清掉上一次的验证结果，并重建人机验证组件（旧组件已随 v-if 卸载）。
@@ -396,9 +400,6 @@ async function goBackToRequest() {
         <p class="page-shell__eyebrow">账户</p>
         <h1>找回密码</h1>
       </div>
-      <button class="secondary-button" type="button" @click="goBackToLogin">
-        返回登录
-      </button>
     </header>
 
     <div class="page-shell__body">

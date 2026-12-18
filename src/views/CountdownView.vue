@@ -3,11 +3,11 @@
 import { computed, ref, watch } from "vue";
 import { useContestStatus } from "@/composables/useContestStatus";
 import { useGameState } from "@/composables/useGameState";
-import { router } from "@/router";
 import { padCountdownPart, splitCountdown } from "@/utils/contestCountdown";
 import RegisterView from "@/views/RegisterView.vue";
 import TeamView from "@/views/TeamView.vue";
 
+const emit = defineEmits(["close"]);
 const { status, remainingMs, refresh } = useContestStatus();
 const { state } = useGameState();
 
@@ -110,8 +110,8 @@ const countdownLabel = computed(() => {
 
       <template v-else>
         <p class="countdown-hero__lead">比赛已经开始</p>
-        <button class="primary-button" type="button" @click="router.backToDesktop()">
-          进入档案终端
+        <button class="primary-button" type="button" @click="emit('close')">
+          关闭倒计时
         </button>
       </template>
     </header>

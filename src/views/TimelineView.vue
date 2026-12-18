@@ -63,7 +63,7 @@ const timelineNodes = [
         <p class="eyebrow">工具</p>
         <h1>时间线</h1>
       </div>
-      <button class="ghost-button" type="button" @click="emit('close')">返回桌面</button>
+      <button class="ghost-button" type="button" @click="emit('close')">关闭窗口</button>
     </header>
 
     <div class="panel-card">

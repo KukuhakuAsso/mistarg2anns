@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 import { authApi } from "@/api/auth";
 import { clearAccessToken } from "@/api/request";
 import { useGameState } from "@/composables/useGameState";
+import { useContestStatus } from "@/composables/useContestStatus";
 import { useStatusMessage } from "@/composables/useStatusMessage";
 import { extractErrorMessage, extractFieldMessages } from "@/utils/errors";
 import { router } from "@/router";
@@ -11,6 +12,14 @@ import StatusMessage from "@/components/StatusMessage.vue";
 
 const emit = defineEmits(["close"]);
 const { state } = useGameState();
+const { status: contestStatus } = useContestStatus();
+
+// 改密后需重新登录：未开赛时倒计时页承担登录入口，开赛后才回到普通登录窗口。
+const authLandingRoute = computed(() =>
+  contestStatus.value.loaded && !contestStatus.value.started
+    ? "/countdown"
+    : "/register",
+);
 
 const form = ref({
   old_password: "",
@@ -73,7 +82,7 @@ async function submitChangePassword() {
     state.user.currentUser = null;
 
     window.setTimeout(() => {
-      router.goToRoute("/register");
+      router.goToRoute(authLandingRoute.value);
     }, 800);
   } catch (error) {
     const payload = error?.payload ?? {};
@@ -94,13 +103,8 @@ async function submitChangePassword() {
     submitting.value = false;
   }
 }
-// 关闭视图函数
+// 关闭视图函数：窗口模式下由外层关闭当前窗口
 function closeView() {
-  if (state.user.currentUser) {
-    router.goToRoute("/register");
-    return;
-  }
-
   emit("close");
 }
 </script>
