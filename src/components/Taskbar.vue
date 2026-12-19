@@ -1,14 +1,11 @@
 <script setup>
-// 底部任务栏：左侧品牌 + 已打开窗口列表，右侧状态读数、环境 / 主题 / 线索栏等控制与「返回桌面」。
+// 底部任务栏：左侧品牌 + 已打开窗口列表，右侧状态读数、线索栏 / 主题 / 重置等控制与「返回桌面」。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import AppIcon from "@/components/AppIcon.vue";
 import { useGameState } from "@/composables/useGameState";
 import { usePuzzleMap } from "@/composables/usePuzzleMap";
 import { useTheme } from "@/composables/useTheme";
-import { useContestStatus } from "@/composables/useContestStatus";
 import { useDesktopWindows } from "@/composables/useDesktopWindows";
-import { apiConfig, apiEnvironment, setApiEnvironment } from "@/config/api";
-import { router } from "@/router";
 
 const emit = defineEmits(["lock"]);
 
@@ -19,21 +16,10 @@ const {
   resetProgress,
   canUseClueBoard,
 } = useGameState();
-const { progress, loaded: mapLoaded, error: mapError } = usePuzzleMap();
+const { loaded: mapLoaded, error: mapError } = usePuzzleMap();
 const { themeIcon, themeLabel, cycleTheme } = useTheme();
-const { testNotStarted, toggleTestNotStarted } = useContestStatus();
-const {
-  windows,
-  activeId,
-  toggleTaskbarWindow,
-  showDesktopAndRoute,
-  closeFeatureWindow,
-} = useDesktopWindows();
-
-const isTestEnvironment = computed(() => apiEnvironment.value === "test");
-const testEnvironmentAvailable = Boolean(apiConfig.testTicket);
-const testNotStartedAvailable =
-  import.meta.env.DEV || testEnvironmentAvailable;
+const { windows, activeId, toggleTaskbarWindow, showDesktopAndRoute } =
+  useDesktopWindows();
 
 const isLoggedIn = computed(() => Boolean(state.user.currentUser));
 
@@ -169,19 +155,6 @@ function handleReset() {
   if (confirmed) resetProgress();
 }
 
-function toggleApiEnvironment() {
-  setApiEnvironment(isTestEnvironment.value ? "production" : "test");
-}
-
-function handleToggleTestNotStarted() {
-  const active = toggleTestNotStarted();
-  if (active) {
-    router.goToRoute("/countdown");
-  } else {
-    closeFeatureWindow("countdown");
-  }
-}
-
 onMounted(() => {
   clockTimer = window.setInterval(() => {
     now.value = new Date();
@@ -266,12 +239,11 @@ onBeforeUnmount(() => {
 
     <div class="taskbar__right">
       <div class="taskbar__status-pill">
-        <span class="taskbar__stat" title="已解出题数 / 当前可见题数">
-          解出 {{ progress.solvedCount }}/{{ progress.totalPuzzles }}
-        </span>
-        <span class="taskbar__sep" aria-hidden="true" />
         <template v-if="isLoggedIn">
-          <span class="taskbar__stat" :title="teamTipsTitle">
+          <span
+            class="taskbar__stat taskbar__stat--fixed"
+            :title="teamTipsTitle"
+          >
             {{ teamTipsText }}
           </span>
           <span class="taskbar__sep" aria-hidden="true" />
@@ -282,7 +254,10 @@ onBeforeUnmount(() => {
             {{ loginStatusText }}
           </span>
           <span class="taskbar__sep" aria-hidden="true" />
-          <span class="taskbar__stat" :title="teamStatusTitle">
+          <span
+            class="taskbar__stat taskbar__stat--team"
+            :title="teamStatusTitle"
+          >
             {{ teamStatusText }}
           </span>
         </template>
@@ -301,42 +276,6 @@ onBeforeUnmount(() => {
       >
         <AppIcon name="board" :size="16" />
         <span class="task-btn__label">线索栏</span>
-      </button>
-
-      <button
-        class="task-btn"
-        :class="{ 'is-active': isTestEnvironment }"
-        type="button"
-        role="switch"
-        :aria-checked="isTestEnvironment"
-        :disabled="!testEnvironmentAvailable"
-        :title="
-          testEnvironmentAvailable
-            ? `切换到${isTestEnvironment ? '正式' : '测试'}环境请求头`
-            : '未配置测试票据，无法启用测试环境'
-        "
-        @click="toggleApiEnvironment"
-      >
-        <span>{{ isTestEnvironment ? "测试环境" : "正式环境" }}</span>
-      </button>
-
-      <button
-        class="task-btn"
-        :class="{ 'is-active': testNotStarted }"
-        type="button"
-        role="switch"
-        :aria-checked="testNotStarted"
-        :disabled="!testNotStartedAvailable"
-        :title="
-          !testNotStartedAvailable
-            ? '未开赛模拟仅开发 / 测试环境可用'
-            : testNotStarted
-              ? '关闭未开赛模拟，恢复服务器真实比赛状态'
-              : '本地模拟比赛未开赛并打开倒计时（仅前端生效，不改服务器开赛时间）'
-        "
-        @click="handleToggleTestNotStarted"
-      >
-        <span>{{ testNotStarted ? "未开赛模拟中" : "测试未开赛" }}</span>
       </button>
 
       <button
@@ -583,8 +522,21 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
+.taskbar__stat--fixed {
+  flex: none;
+}
+
 .taskbar__stat--user {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60px;
   color: var(--taskbar-text);
+}
+
+.taskbar__stat--team {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60px;
 }
 
 .taskbar__sep {

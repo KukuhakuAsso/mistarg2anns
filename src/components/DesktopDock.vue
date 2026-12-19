@@ -9,13 +9,17 @@ import { useGameState } from "@/composables/useGameState";
 import { usePuzzleMap } from "@/composables/usePuzzleMap";
 import { useDesktopWindows } from "@/composables/useDesktopWindows";
 import { useContestStatus } from "@/composables/useContestStatus";
+import { useToast } from "@/composables/useToast";
 
 const { state, markFolderVisited } = useGameState();
 const { folders } = usePuzzleMap();
 const { windows } = useDesktopWindows();
 const { status: contestStatus } = useContestStatus();
+const { showToast } = useToast();
 
 const isLoggedIn = computed(() => Boolean(state.user.currentUser));
+// 未登录也能直接打开的应用（登录 / 注册页、开赛倒计时）。
+const PUBLIC_APP_IDS = new Set(["register", "countdown"]);
 // 未开赛时启动栏只保留倒计时入口；开赛后隐藏倒计时，显示其余功能。
 const contestNotStarted = computed(
   () => contestStatus.value.loaded && !contestStatus.value.started,
@@ -43,6 +47,9 @@ const openFolderIds = computed(
 );
 
 function openFeature(id) {
+  if (!isLoggedIn.value && !PUBLIC_APP_IDS.has(id)) {
+    showToast({ tone: "error", title: "需要登录" });
+  }
   router.goToRoute(`/${id}`);
 }
 

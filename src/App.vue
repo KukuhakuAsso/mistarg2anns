@@ -4,10 +4,13 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import LockScreen from "@/components/LockScreen.vue";
 import Taskbar from "@/components/Taskbar.vue";
 import DesktopDock from "@/components/DesktopDock.vue";
+import DevCorner from "@/components/DevCorner.vue";
 import WindowLayer from "@/components/WindowLayer.vue";
 import ClueBoard from "@/components/ClueBoard.vue";
 import PuzzleMapToast from "@/components/PuzzleMapToast.vue";
+import AppToast from "@/components/AppToast.vue";
 import DragGhost from "@/components/DragGhost.vue";
+import CountdownView from "@/views/CountdownView.vue";
 import { usePuzzleMap } from "@/composables/usePuzzleMap";
 import { useContestStatus } from "@/composables/useContestStatus";
 import { useClueBoardSync } from "@/composables/useClueBoardSync";
@@ -34,12 +37,14 @@ const {
   reset: resetPuzzleMap,
 } = usePuzzleMap();
 
-// 比赛状态（GET /api/contest/status，公开只读）：未开赛时自动打开倒计时窗口。
+// 比赛状态（GET /api/contest/status，公开只读）：未开赛时由倒计时页全屏接管。
 const {
   status: contestStatus,
   started: contestStarted,
+  testNotStarted,
   load: loadContestStatus,
   refresh: refreshContestStatus,
+  toggleTestNotStarted,
 } = useContestStatus();
 loadContestStatus();
 
@@ -185,29 +190,28 @@ watch(puzzleFolders, (folders) => {
   syncFolderTitles(folders);
 });
 
-// 未开赛：解锁进入桌面后自动打开倒计时窗口（只自动弹一次）；
-// 开赛时刻到达后关闭倒计时窗口，并给已登录用户重拉题目结构以解除「未开赛」门禁。
-let contestPendingObserved = false;
-let countdownAutoHandled = false;
+// 未开赛时倒计时页全屏接管：替换锁屏并阻止进入桌面。
+const contestGate = computed(
+  () => contestStatus.value.loaded && !contestStarted.value,
+);
+
+// 开赛后再恢复正常桌面流程，并给已登录用户重拉题目结构以解除「未开赛」门禁。
+let wasContestGate = false;
 watch(
-  [() => contestStatus.value.loaded, contestStarted, locked],
-  ([loaded, started, isLocked]) => {
-    if (!loaded) return;
-    if (!started) {
-      contestPendingObserved = true;
-      if (isLocked || countdownAutoHandled) return;
-      countdownAutoHandled = true;
-      if (router.currentRoute.name === "desktop") {
-        router.goToRoute("/countdown");
-      }
+  [contestGate, () => contestStatus.value.loaded],
+  ([gate, loaded]) => {
+    if (gate) {
+      wasContestGate = true;
+      const countdownWin = windows.find(
+        (win) => win.kind === "feature" && win.key === "countdown",
+      );
+      if (countdownWin) closeWindowAndRoute(countdownWin.id);
       return;
     }
-    if (!contestPendingObserved) return;
-    contestPendingObserved = false;
-    const countdownWin = windows.find(
-      (win) => win.kind === "feature" && win.key === "countdown",
-    );
-    if (countdownWin) closeWindowAndRoute(countdownWin.id);
+    if (!loaded || !wasContestGate) return;
+    wasContestGate = false;
+    // 此前一直停在倒计时页：开赛后直接进入桌面，不再多要求一次解锁
+    locked.value = false;
     if (state.user.currentUser) {
       refreshPuzzleMap();
     }
@@ -307,9 +311,10 @@ function handleSessionLost() {
 
 <template>
   <div class="app">
-    <div class="app-body">
+    <div class="app-body" :inert="contestGate || undefined">
       <main ref="stageEl" class="desktop-stage">
         <DesktopDock />
+        <DevCorner />
         <WindowLayer />
       </main>
 
@@ -317,13 +322,31 @@ function handleSessionLost() {
       <ClueBoard />
     </div>
 
-    <Taskbar @lock="lockScreen" />
+    <Taskbar @lock="lockScreen" :inert="contestGate || undefined" />
 
     <!-- 右下角题目结构状态浮层：登录后加载中 / 加载失败提示 -->
     <PuzzleMapToast />
 
+    <!-- 右下角通用轻提示 -->
+    <AppToast />
+
     <Transition name="lock">
-      <LockScreen v-if="locked" @unlock="unlock" />
+      <section
+        v-if="contestGate"
+        class="contest-gate"
+        aria-label="开赛倒计时"
+      >
+        <CountdownView mode="gate" />
+        <button
+          v-if="testNotStarted"
+          class="contest-gate__dev-exit"
+          type="button"
+          @click="toggleTestNotStarted()"
+        >
+          退出未开赛模拟
+        </button>
+      </section>
+      <LockScreen v-else-if="locked" @unlock="unlock" />
     </Transition>
 
     <DragGhost />
@@ -369,5 +392,63 @@ function handleSessionLost() {
       transparent 55%
     ),
     linear-gradient(180deg, rgba(0, 0, 0, 0.14), transparent 30%, rgba(0, 0, 0, 0.22));
+}
+
+/* 未开赛全屏倒计时页：替代锁屏，覆盖桌面与任务栏 */
+.contest-gate {
+  --countdown-panel-w: clamp(340px, 36vw, 480px);
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  color: #fff;
+  background: var(--wallpaper) center / cover no-repeat;
+}
+
+.contest-gate::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      120% 90% at 20% 100%,
+      rgba(0, 0, 0, 0.48),
+      transparent 55%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.18),
+      transparent 30%,
+      rgba(0, 0, 0, 0.32)
+    );
+}
+
+.contest-gate__dev-exit {
+  position: absolute;
+  top: 26px;
+  right: calc(34px + var(--countdown-panel-w) + 44px);
+  z-index: 2;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.34);
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+}
+
+.contest-gate__dev-exit:hover {
+  background: rgba(0, 0, 0, 0.48);
+}
+
+@media (max-width: 960px) {
+  .contest-gate__dev-exit {
+    top: 16px;
+    right: 16px;
+  }
 }
 </style>
