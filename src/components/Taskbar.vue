@@ -508,9 +508,12 @@ onBeforeUnmount(() => {
   padding: 0 10px;
   margin-right: 4px;
   overflow: hidden;
-  border: 1px solid var(--taskbar-border);
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--taskbar-border));
   border-radius: 999px;
-  background: var(--taskbar-pill);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  box-shadow:
+    0 2px 8px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .taskbar__stat {
