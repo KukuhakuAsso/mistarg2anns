@@ -29,6 +29,10 @@ const {
 } = useGameState();
 const { boardEl, drag, startDrag } = useClueDrag();
 const { flush: flushClueBoard, cooldownRemaining } = useClueBoardSync();
+// 线索栏是否展开：不可用或用户收起时保持折叠态，通过幅度动画滑入 / 滑出。
+const clueBoardVisible = computed(
+  () => canUseClueBoard.value && state.ui.cluePanelOpen,
+);
 const {
   message: syncMessage,
   tone: syncTone,
@@ -274,11 +278,12 @@ function onPoolPointerDown(event, clue) {
 <template>
   <!-- 线索栏需要登录且已进入游戏（未组队 / 未确认参赛 / 未开赛时不可用） -->
   <aside
-    v-show="canUseClueBoard && state.ui.cluePanelOpen"
     ref="panelEl"
     class="clue-board"
-    :class="{ 'is-resizing': resizing }"
+    :class="{ 'is-resizing': resizing, 'is-collapsed': !clueBoardVisible }"
     :style="panelStyle"
+    :aria-hidden="!clueBoardVisible"
+    :inert="!clueBoardVisible"
   >
     <!-- 左侧靠边把手：拖动调整宽度，双击恢复默认（仅鼠标操作） -->
     <span
@@ -399,6 +404,23 @@ function onPoolPointerDown(event, clue) {
   flex: none;
   border-left: 1px solid var(--border);
   background: var(--surface);
+  transition:
+    margin-right 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.24s ease;
+}
+
+/* 折叠：用负外边距把占位收回，面板从右侧（左移）滑入 / 滑出，同时桌面区域平滑伸缩 */
+.clue-board.is-collapsed {
+  margin-right: calc(var(--panel-w) * -1);
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clue-board {
+    transition: none;
+  }
 }
 
 /* 宽度把手：骑在左边框内侧，命中区 6px，视觉上只在悬停/聚焦时露出来 */
@@ -596,6 +618,12 @@ function onPoolPointerDown(event, clue) {
     z-index: 10;
     width: 100%;
     border-left: none;
+  }
+
+  /* 窄屏整屏浮层：不占用流内宽度，折叠时直接从右侧滑出 */
+  .clue-board.is-collapsed {
+    margin-right: 0;
+    transform: translateX(100%);
   }
 
   /* 窄屏是整屏浮层，宽度由视口决定，把手没有意义 */

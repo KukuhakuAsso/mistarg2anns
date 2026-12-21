@@ -178,29 +178,9 @@ import request from "@/api/request";
  */
 
 /**
- * 本队进度快照（形状同 `GET /api/progress` 的 `progress`）。
- * @typedef {Object} PuzzleProgressSnapshot
- * @property {number} solvedCount 已解出数量
- * @property {number} score 当前得分
- * @property {number} totalPuzzles 可见题目总数
- * @property {string|null} firstSolveAt 首次解出时间
- * @property {string|null} lastSolveAt 最近一次解出时间
- * @property {string|null} lastPuzzle 最近解出的题目 key
- * @property {{ key: string, title: string, kind: string, tipsReward: number, hitAt: string }[]} milestones
- *   已达成里程碑
- */
-
-/**
  * `submit()` 的 `data`。
  * @typedef {Object} PuzzleSubmitResult
  * @property {boolean} correct **本次**判题结果（已解后再次提交也会真实判题，答错为 `false`）
- * @property {boolean} alreadySolved 本队此前是否已解出；`true` 时不再推进度、不发奖，但本次提交仍会记录
- * @property {string} puzzleKey 题目 key
- * @property {string} [solvedAt] 仅 `alreadySolved:true` 时出现：该队首次完成时间
- * @property {PuzzleProgressSnapshot} progress 本队最新进度快照
- * @property {{ balance: number, delta: number }} tips 最新余额与本次净变化；只有首次答对且有奖励时 `delta > 0`
- * @property {{ key: string, title: string, tipsReward: number }[]} newMilestones
- *   本次新达成的里程碑；没有则 `[]`
  */
 
 export const puzzleApi = {
@@ -412,8 +392,10 @@ export const puzzleApi = {
    * - 文档：api-12-puzzle.md §一（`POST /api/puzzle/submit`）
    *
    * 请求体是 **snake_case**（`puzzle_key` / `duration_ms`）。注意语义：
-   * - `correct` 是**本次**判题结果：本队已解出后再提交同样会真实判题，答错仍记一条记录；
-   * - `alreadySolved` 只表示本队此前已解出，此时不重复推进度、不发奖，并附首次完成时间 `solvedAt`；
+   * - 成功响应只返回 `{ correct }`（**本次**判题结果）；已解后再次提交也会真实判题，
+   *   答错仍记一条记录；
+   * - 进度 / 完成时间需重新获取题目视图或 `GET /api/progress`；tips 走 tips 接口；
+   *   新里程碑 / 新剧情由 `GET /api/notices` 轮询送达；
    * - `duration_ms` 仅留痕用于统计（0–86400000），可选。
    *
    * @param {Object} payload

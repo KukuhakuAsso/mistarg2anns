@@ -17,7 +17,6 @@ import { tipsApi } from "@/api/tips";
 import { useAttachments } from "@/composables/useAttachments";
 import AttachmentPicker from "@/components/AttachmentPicker.vue";
 import AttachmentGallery from "@/components/AttachmentGallery.vue";
-import UserTabs from "@/components/UserTabs.vue";
 
 const { state, refreshUnreadSummary, refreshTeamTips } = useGameState();
 
@@ -1807,7 +1806,6 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <UserTabs />
 
     <p v-if="!isLoggedIn" class="helper-text">请先登录后查看站内信。</p>
 

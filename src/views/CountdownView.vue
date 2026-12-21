@@ -1,13 +1,20 @@
 <script setup>
 // 开赛前倒计时页：展示按服务器时间校准的倒计时，并内嵌注册登录与组队功能。
 import { computed, ref, watch } from "vue";
+import AppIcon from "@/components/AppIcon.vue";
 import { useContestStatus } from "@/composables/useContestStatus";
 import { useGameState } from "@/composables/useGameState";
-import { router } from "@/router";
 import { padCountdownPart, splitCountdown } from "@/utils/contestCountdown";
 import RegisterView from "@/views/RegisterView.vue";
 import TeamView from "@/views/TeamView.vue";
 
+// window：桌面独立窗口；gate：未开赛时替代锁屏的全屏页面。
+const props = defineProps({
+  mode: { type: String, default: "window" },
+});
+const isGate = computed(() => props.mode === "gate");
+
+const emit = defineEmits(["close"]);
 const { status, remainingMs, refresh } = useContestStatus();
 const { state } = useGameState();
 
@@ -44,7 +51,16 @@ const countdownLabel = computed(() => {
 </script>
 
 <template>
-  <section class="countdown-page">
+  <section class="countdown-page" :class="{ 'countdown-page--gate': isGate }">
+    <header v-if="isGate" class="countdown-gate__brand">
+      <span class="countdown-gate__brand-mark">
+        <AppIcon name="desktop" :size="18" />
+      </span>
+      <span class="countdown-gate__brand-text">
+        mistarg2anns <small>// 档案终端</small>
+      </span>
+    </header>
+
     <header class="countdown-hero">
       <p class="countdown-hero__eyebrow">Mistarg 2anns · 赛事终端</p>
       <h1>比赛即将开始</h1>
@@ -110,8 +126,8 @@ const countdownLabel = computed(() => {
 
       <template v-else>
         <p class="countdown-hero__lead">比赛已经开始</p>
-        <button class="primary-button" type="button" @click="router.backToDesktop()">
-          进入档案终端
+        <button class="primary-button" type="button" @click="emit('close')">
+          关闭倒计时
         </button>
       </template>
     </header>
@@ -326,6 +342,190 @@ const countdownLabel = computed(() => {
 
   .countdown-sep {
     display: none;
+  }
+}
+
+/* ---------- 锁屏式全屏倒计时（mode="gate"） ---------- */
+
+.countdown-page--gate {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--countdown-panel-w, clamp(340px, 36vw, 480px));
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "brand panel"
+    "countdown panel";
+  align-items: stretch;
+  gap: 20px 44px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 26px 34px 40px;
+  box-sizing: border-box;
+  color: #fff;
+}
+
+.countdown-gate__brand {
+  grid-area: brand;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.35);
+}
+
+.countdown-gate__brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.countdown-gate__brand-text small {
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 12px;
+}
+
+.countdown-page--gate .countdown-hero {
+  grid-area: countdown;
+  align-self: end;
+  align-items: flex-start;
+  gap: 8px;
+  width: auto;
+  max-width: 640px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+  color: #fff;
+}
+
+.countdown-page--gate .countdown-hero__eyebrow {
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.countdown-page--gate .countdown-hero h1 {
+  font-size: clamp(26px, 3.2vw, 40px);
+  font-weight: 300;
+  letter-spacing: 0.01em;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+}
+
+.countdown-page--gate .countdown-hero__meta,
+.countdown-page--gate .countdown-hero__note,
+.countdown-page--gate .countdown-hero__lead {
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35);
+}
+
+.countdown-page--gate .countdown-hero__meta time {
+  color: #fff;
+}
+
+.countdown-page--gate .countdown-hero__lead {
+  margin-top: 16px;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+}
+
+.countdown-page--gate .countdown-hero__note--error {
+  color: #ffb8b8;
+}
+
+.countdown-page--gate .text-button {
+  color: #fff;
+}
+
+.countdown-page--gate .countdown-clock {
+  justify-content: flex-start;
+  gap: clamp(8px, 1.2vw, 16px);
+  margin: 2px 0 4px;
+  flex-wrap: nowrap;
+}
+
+.countdown-page--gate .countdown-unit {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  gap: 6px;
+}
+
+.countdown-page--gate .countdown-unit strong {
+  font-family: var(--sans);
+  font-size: clamp(44px, 6vw, 86px);
+  font-weight: 200;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  text-shadow: 0 4px 28px rgba(0, 0, 0, 0.45);
+}
+
+.countdown-page--gate .countdown-unit span {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.countdown-page--gate .countdown-sep {
+  align-self: center;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: clamp(26px, 3.2vw, 44px);
+  font-weight: 200;
+}
+
+.countdown-page--gate .countdown-panel {
+  grid-area: panel;
+  align-self: stretch;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  padding: 18px 18px 20px;
+  overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38);
+  color: var(--text);
+  box-sizing: border-box;
+  scrollbar-width: thin;
+}
+
+@media (max-width: 960px) {
+  .countdown-page--gate {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 20px 18px 28px;
+    overflow-y: auto;
+  }
+
+  .countdown-page--gate .countdown-hero {
+    align-self: stretch;
+    max-width: none;
+  }
+
+  .countdown-page--gate .countdown-panel {
+    flex: none;
+    overflow: visible;
+  }
+
+  .countdown-page--gate .countdown-clock {
+    flex-wrap: wrap;
   }
 }
 </style>

@@ -11,7 +11,6 @@ import { teamApi } from "@/api/team";
 import { normalizeTeamName, validateTeamName } from "@/config/team";
 import NameStatus from "@/components/NameStatus.vue";
 import StatusMessage from "@/components/StatusMessage.vue";
-import UserTabs from "@/components/UserTabs.vue";
 import TeamSubmissions from "@/components/team/TeamSubmissions.vue";
 
 // 嵌入倒计时页等场景时隐藏页面级的用户导航，保留全部队伍操作。
@@ -309,8 +308,6 @@ function handleTransfer(member) {
         刷新
       </button>
     </header>
-
-    <UserTabs v-if="!embedded" />
 
     <!-- 队伍封禁：只冻结参赛与队伍结构，读信 / 求提示后续动作 / 账号设置不受影响；队长可代表队伍申诉 -->
     <div v-if="isLoggedIn && teamBanned" class="banned-banner">

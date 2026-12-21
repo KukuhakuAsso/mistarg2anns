@@ -27,6 +27,7 @@ import {
 import { useGameState } from "@/composables/useGameState";
 import { useClueDrag } from "@/composables/useClueDrag";
 import { usePuzzleMap } from "@/composables/usePuzzleMap";
+import { useNotices } from "@/composables/useNotices";
 
 const props = defineProps({
   folder: { type: Object, required: true },
@@ -38,6 +39,7 @@ const { refresh } = usePuzzleMap();
 const { state, refreshTeamTips, registerBoardCard, applyTipsBalance } =
   useGameState();
 const { startDrag: startClueDrag } = useClueDrag();
+const { pollNotices } = useNotices();
 
 // 题目内的预置提示
 const tipsOpen = ref(false);
@@ -254,24 +256,33 @@ async function buyHint(hint) {
   }
 }
 
-// 解出后：当前题立即置为已解出，并重新拉一次 map 让新解锁的题目出现（api-12）。
-async function handleSolved({ puzzleKey }) {
+// 提交响应只返回 correct：答对时立即标记，并统一重拉单题视图 / map / tips 与通知。
+async function handleSubmitted({ puzzleKey, correct }) {
   const entry = puzzles.value.find((item) => item.id === puzzleKey);
-  if (entry) entry.solved = true;
-  if (view.value) view.value.solved = true;
-  await refresh();
-  const fresh = puzzles.value.find((item) => item.id === puzzleKey);
-  if (fresh) {
-    registerBoardCard(
-      {
-        id: fresh.id,
-        title: fresh.title,
-        subtitle: props.folder.name,
-        cover: fresh.cover,
-      },
-      { createIfMissing: false },
-    );
+  if (correct) {
+    if (entry) entry.solved = true;
+    if (view.value) view.value.solved = true;
   }
+
+  await reloadView(viewToken);
+  await refresh();
+  if (correct) {
+    const fresh = puzzles.value.find((item) => item.id === puzzleKey);
+    if (fresh) {
+      registerBoardCard(
+        {
+          id: fresh.id,
+          title: fresh.title,
+          subtitle: props.folder.name,
+          cover: fresh.cover,
+        },
+        { createIfMissing: false },
+      );
+    }
+  }
+  await refreshTeamTips();
+  // 新达成的里程碑 / 解锁的剧情可能来自本次提交（含答错时的关键词命中），立即拉一次通知。
+  pollNotices();
 }
 
 function startDrag(event) {
@@ -540,7 +551,7 @@ onBeforeUnmount(() => {
           <PuzzleArticle
             v-else-if="view"
             :puzzle="view"
-            @solved="handleSolved"
+            @submitted="handleSubmitted"
           />
         </div>
 
