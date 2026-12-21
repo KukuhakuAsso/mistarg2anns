@@ -16,7 +16,7 @@ const props = defineProps({
   puzzle: { type: Object, required: true },
 });
 
-const emit = defineEmits(["solved"]);
+const emit = defineEmits(["submitted"]);
 
 const cover = computed(() => props.puzzle.cover ?? null);
 const attachments = computed(() => props.puzzle.attachments ?? []);
@@ -89,16 +89,6 @@ const {
   clear: clearStatus,
 } = useStatusMessage();
 
-// 解出（含队友抢先解出）后，父级必须重拉 map：档案页的「已解出」勾、顶栏进度、
-// 新解锁的题目与完成态封面都来自 map。本组件只能改自己的显示，不通知父级就只能硬刷新才能自愈。
-function notifySolved(data) {
-  emit("solved", {
-    puzzleKey: data.puzzleKey ?? props.puzzle.key,
-    progress: data.progress ?? null,
-    tips: data.tips ?? null,
-  });
-}
-
 async function submitAnswer() {
   const value = answer.value.trim();
   if (!value) {
@@ -118,30 +108,16 @@ async function submitAnswer() {
       answer: value,
       durationMs,
     });
-    const data = payload?.data ?? {};
-    // alreadySolved 只说明「本队此前已解出」，correct 才是本次判题结果：
-    // 已解出的队仍可能提交错误答案（后端照样入库），不能一律当成「已解过」。
-    const solvedStamp = data.alreadySolved ? formatStamp(data.solvedAt) : "";
-    const solvedNote = solvedStamp ? `（首次完成 ${solvedStamp}）` : "";
-
-    if (data.correct) {
+    const correct = Boolean(payload?.data?.correct);
+    if (correct) {
       solved.value = true;
       answer.value = "";
-      setStatus(
-        "success",
-        data.alreadySolved
-          ? `答案正确，本题此前已解出${solvedNote}`
-          : "答案正确",
-      );
-      notifySolved(data);
-    } else if (data.alreadySolved) {
-      solved.value = true;
-      answer.value = "";
-      setStatus("error", `答案不正确，但本题此前已解出${solvedNote}`);
-      notifySolved(data);
+      setStatus("success", "答案正确");
     } else {
       setStatus("error", "答案不正确");
     }
+    // 2.5.0 起提交响应只返回 correct：progress / tips / 新里程碑均由父级重拉或通知轮询获取。
+    emit("submitted", { puzzleKey: props.puzzle.key, correct });
   } catch (error) {
     // 404 = 题目不存在 / 尚未解锁（与不存在同形），属正常情况，不提示「加载失败」
     setStatus(

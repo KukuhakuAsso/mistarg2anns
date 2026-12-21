@@ -1,175 +1,195 @@
 <script setup>
-// 通讯视图组件
-import { computed, ref } from "vue";
+// 剧情通讯（api-14-story.md）：本队已解锁的会话列表与只读消息详情。
+import { computed, onMounted, watch } from "vue";
+import StatusMessage from "@/components/StatusMessage.vue";
+import { useStories } from "@/composables/useStories";
+import { router } from "@/router";
 
-const conversations = [
-  {
-    id: "group-ops",
-    name: "星图调查组",
-    status: "在线",
-    avatar: "ST",
-    unread: 3,
-    lastMessage: "终端回显里出现了重复的时间戳，正在核对日志。",
-    lastTime: "09:42",
-    messages: [
-      { id: 1, author: "Alice", me: false, text: "终端回显里出现了重复的时间戳，你看到了吗？", time: "09:18" },
-      { id: 2, author: "我", me: true, text: "我看到了一些异常值，应该和时区偏差有关。", time: "09:21" },
-      { id: 3, author: "Bob", me: false, text: "我正在核对密钥片段和日志，确认是不是同一条链路。", time: "09:34" },
-      { id: 4, author: "我", me: true, text: "继续追踪终端回显，重点看最后一次登录。", time: "09:42" },
-    ],
-  },
-  {
-    id: "support",
-    name: "技术支持",
-    status: "在线",
-    avatar: "TS",
-    unread: 0,
-    lastMessage: "档案数据库搜索功能已经接入测试环境。",
-    lastTime: "昨天",
-    messages: [
-      { id: 1, author: "技术支持", me: false, text: "档案数据库搜索功能已经接入测试环境。", time: "昨天" },
-      { id: 2, author: "我", me: true, text: "收到，接下来我会继续补充结果页样式。", time: "昨天" },
-    ],
-  },
-  {
-    id: "ops-1",
-    name: "档案管理员",
-    status: "忙碌",
-    avatar: "AM",
-    unread: 1,
-    lastMessage: "未归档记录现在可以按 ID 检索。",
-    lastTime: "周一",
-    messages: [
-      { id: 1, author: "档案管理员", me: false, text: "未归档记录现在可以按 ID 检索。", time: "周一" },
-      { id: 2, author: "我", me: true, text: "好的，我接着补充过滤和提示说明。", time: "周一" },
-    ],
-  },
-  {
-    id: "friend-1",
-    name: "Alice",
-    status: "离线",
-    avatar: "AL",
-    unread: 0,
-    lastMessage: "你这次的档案流程已经跑通了，继续加油。",
-    lastTime: "周日",
-    messages: [
-      { id: 1, author: "Alice", me: false, text: "你这次的档案流程已经跑通了，继续加油。", time: "周日" },
-    ],
-  },
-];
+const {
+  storyState,
+  loadList,
+  refreshStories,
+  selectStory,
+  loadStoryDetail,
+} = useStories();
 
-const selectedId = ref(conversations[0].id);
-const draft = ref("");
-
-const activeConversation = computed(() =>
-  conversations.find((conversation) => conversation.id === selectedId.value) ?? conversations[0],
+const items = computed(() => storyState.items);
+const selectedStory = computed(() => storyState.detail);
+const unreadCount = computed(
+  () => items.value.filter((item) => item.unread).length,
 );
 
-function selectConversation(id) {
-  selectedId.value = id;
+function pad2(value) {
+  return String(value).padStart(2, "0");
 }
 
-function sendMessage() {
-  const content = draft.value.trim();
-  if (!content) return;
-
-  const current = activeConversation.value;
-  current.messages.push({
-    id: Date.now(),
-    author: "我",
-    me: true,
-    text: content,
-    time: "刚刚",
-  });
-  current.lastMessage = content;
-  current.lastTime = "刚刚";
-  draft.value = "";
+function formatTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
 }
+
+function avatarText(name) {
+  const text = String(name ?? "").trim();
+  if (!text) return "通";
+  return Array.from(text).slice(0, 2).join("").toUpperCase();
+}
+
+function selectItem(item) {
+  selectStory(item.key);
+}
+
+function retryDetail() {
+  if (storyState.selectedKey) {
+    loadStoryDetail(storyState.selectedKey, { force: true });
+  }
+}
+
+onMounted(() => {
+  loadList({ force: true });
+});
+
+// 窗口已存在时再次聚焦 / 从通知跳入，也补拉一次列表（详情保持当前选中）。
+watch(
+  () => router.currentRoute.name,
+  (name, previousName) => {
+    if (name === "communication" && previousName !== "communication") {
+      loadList({ force: true });
+    }
+  },
+);
 </script>
 
 <template>
   <section class="communication-app">
     <header class="communication-app__header">
       <div class="communication-app__brand">
-        <p class="eyebrow">通讯</p>
-        <h1>消息中心</h1>
+        <p class="eyebrow">剧情通讯</p>
+        <h1>通讯</h1>
       </div>
+      <button
+        type="button"
+        class="tiny-button"
+        :disabled="storyState.loading"
+        @click="refreshStories()"
+      >
+        {{ storyState.loading ? "刷新中…" : "刷新" }}
+      </button>
     </header>
 
     <div class="communication-app__body">
       <aside class="conversation-list">
         <div class="conversation-list__head">
-          <span>聊天</span>
-          <button type="button" class="tiny-button">+</button>
+          <span>已解锁通讯</span>
+          <small v-if="unreadCount">{{ unreadCount }} 条未读</small>
+          <small v-else-if="items.length">{{ items.length }} 条</small>
         </div>
 
-        <ul>
-          <li
-            v-for="conversation in conversations"
-            :key="conversation.id"
-            :class="['conversation-item', { 'is-active': conversation.id === selectedId }]"
-            @click="selectConversation(conversation.id)"
-          >
-            <div class="conversation-item__avatar">{{ conversation.avatar }}</div>
-            <div class="conversation-item__content">
-              <div class="conversation-item__row">
-                <strong>{{ conversation.name }}</strong>
-                <time>{{ conversation.lastTime }}</time>
-              </div>
-              <div class="conversation-item__row conversation-item__row--meta">
-                <span>{{ conversation.lastMessage }}</span>
-                <em v-if="conversation.unread" class="badge">{{ conversation.unread }}</em>
-              </div>
-            </div>
-          </li>
-        </ul>
+        <p v-if="storyState.loading && !items.length" class="conversation-list__state">
+          正在读取通讯…
+        </p>
+
+        <div
+          v-else-if="storyState.error && !items.length"
+          class="conversation-list__state conversation-list__state--error"
+        >
+          <StatusMessage :message="storyState.error" tone="error" />
+          <button type="button" class="tiny-button" @click="refreshStories()">
+            重试
+          </button>
+        </div>
+
+        <div
+          v-else-if="storyState.loaded && !items.length"
+          class="conversation-list__empty"
+        >
+          <p v-if="storyState.teamId === null">加入队伍后可查看本队解锁的剧情通讯。</p>
+          <p v-else>尚未解锁任何剧情通讯，达成里程碑后会自动出现在这里。</p>
+        </div>
+
+        <template v-else>
+          <p v-if="storyState.error" class="conversation-list__error">
+            {{ storyState.error }}
+          </p>
+          <ul>
+            <li v-for="item in items" :key="item.key">
+              <button
+                type="button"
+                :class="['conversation-item', { 'is-active': item.key === storyState.selectedKey }]"
+                @click="selectItem(item)"
+              >
+                <div class="conversation-item__avatar">{{ avatarText(item.title) }}</div>
+                <div class="conversation-item__content">
+                  <div class="conversation-item__row">
+                    <strong>{{ item.title }}</strong>
+                    <time>{{ formatTime(item.unlockedAt) }}</time>
+                  </div>
+                  <div class="conversation-item__row conversation-item__row--meta">
+                    <span>{{ item.summary || `共 ${item.messageCount} 条消息` }}</span>
+                    <em v-if="item.unread" class="badge">新</em>
+                  </div>
+                </div>
+              </button>
+            </li>
+          </ul>
+        </template>
       </aside>
 
       <main class="chat-panel">
-        <header class="chat-panel__header">
-          <div class="chat-panel__user">
-            <div class="conversation-item__avatar conversation-item__avatar--large">
-              {{ activeConversation.avatar }}
+        <template v-if="selectedStory">
+          <header class="chat-panel__header">
+            <div class="chat-panel__user">
+              <div class="conversation-item__avatar conversation-item__avatar--large">
+                {{ avatarText(selectedStory.title) }}
+              </div>
+              <div class="chat-panel__user-text">
+                <h2>{{ selectedStory.title }}</h2>
+                <small v-if="selectedStory.summary">{{ selectedStory.summary }}</small>
+                <small>
+                  {{ formatTime(selectedStory.unlockedAt) }} 解锁 ·
+                  {{ selectedStory.messages.length }} 条消息
+                </small>
+              </div>
             </div>
-            <div>
-              <h2>{{ activeConversation.name }}</h2>
-              <small>{{ activeConversation.status }}</small>
-            </div>
-          </div>
-          <div class="chat-panel__actions">
-            <button type="button" class="tiny-button">电话</button>
-            <button type="button" class="tiny-button">视频</button>
-          </div>
-        </header>
+          </header>
 
-        <section class="chat-panel__messages">
-          <div
-            v-for="message in activeConversation.messages"
-            :key="message.id"
-            :class="['message-row', message.me ? 'message-row--self' : 'message-row--peer']"
-          >
-            <div v-if="!message.me" class="message-row__avatar">{{ activeConversation.avatar }}</div>
-            <div class="message-bubble">
-              <span class="message-bubble__meta">{{ message.author }}</span>
-              <p>{{ message.text }}</p>
-              <time>{{ message.time }}</time>
+          <section class="chat-panel__messages">
+            <div
+              v-for="message in selectedStory.messages"
+              :key="message.seq"
+              class="message-row message-row--peer"
+            >
+              <div class="message-row__avatar">{{ avatarText(message.speaker) }}</div>
+              <div class="message-bubble">
+                <span class="message-bubble__meta">{{ message.speaker }}</span>
+                <p>{{ message.content }}</p>
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-        <footer class="chat-panel__composer">
-          <div class="composer-tools">
-            <button type="button" class="tiny-button">+ </button>
-          </div>
-          <input
-            v-model="draft"
-            type="text"
-            placeholder="输入消息..."
-            @keydown.enter="sendMessage"
-            disabled
-          />
-          <button class="primary-button" type="button" @click="sendMessage">发送</button>
-        </footer>
+          <footer class="chat-panel__composer chat-panel__composer--readonly">
+            <span>剧情通讯为只读记录</span>
+          </footer>
+        </template>
+
+        <div v-else-if="storyState.detailLoading" class="chat-panel__state">
+          正在打开通讯…
+        </div>
+
+        <div
+          v-else-if="storyState.detailError"
+          class="chat-panel__state chat-panel__state--error"
+        >
+          <StatusMessage :message="storyState.detailError" tone="error" />
+          <button type="button" class="tiny-button" @click="retryDetail">
+            重试
+          </button>
+        </div>
+
+        <div v-else class="chat-panel__state">
+          从左侧选择一条剧情通讯。
+        </div>
       </main>
     </div>
   </section>
@@ -231,9 +251,43 @@ function sendMessage() {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 18px 16px 12px;
   font-weight: 700;
   border-bottom: 1px solid var(--border);
+}
+
+.conversation-list__head small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-dim);
+}
+
+.conversation-list__state,
+.conversation-list__empty {
+  margin: 0;
+  padding: 20px 16px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.conversation-list__state--error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.conversation-list__empty p {
+  margin: 0;
+}
+
+.conversation-list__error {
+  margin: 0;
+  padding: 8px 14px 0;
+  font-size: 12px;
+  color: var(--danger);
 }
 
 .conversation-list ul {
@@ -251,7 +305,12 @@ function sendMessage() {
   gap: 12px;
   width: 100%;
   padding: 12px 10px;
+  border: 0;
   border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
   transition: background 0.2s ease;
 }
@@ -355,8 +414,30 @@ function sendMessage() {
   font-size: 20px;
 }
 
+.chat-panel__user-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .chat-panel__user small {
   color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.chat-panel__state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px;
+  font-size: 13px;
+  color: var(--text-dim);
+  text-align: center;
 }
 
 .chat-panel__actions {
@@ -431,6 +512,7 @@ function sendMessage() {
   margin: 0;
   line-height: 1.7;
   color: var(--text);
+  white-space: pre-wrap;
   word-break: break-word;
 }
 
@@ -448,6 +530,17 @@ function sendMessage() {
   gap: 12px;
   padding: 16px 18px 18px;
   border-top: 1px solid var(--border);
+}
+
+.chat-panel__composer--readonly {
+  justify-content: center;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.tiny-button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .composer-tools {

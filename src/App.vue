@@ -15,12 +15,16 @@ import { usePuzzleMap } from "@/composables/usePuzzleMap";
 import { useContestStatus } from "@/composables/useContestStatus";
 import { useClueBoardSync } from "@/composables/useClueBoardSync";
 import { useDesktopWindows } from "@/composables/useDesktopWindows";
+import { useNotices } from "@/composables/useNotices";
+import { useStories } from "@/composables/useStories";
+import { useMilestones } from "@/composables/useMilestones";
 import { router } from "@/router";
 import { useGameState } from "@/composables/useGameState";
 import { BAN_SCOPE_TEAM, resolveBanScope } from "@/utils/banScope";
 
 const {
   state,
+  teamSummary,
   refreshUnreadSummary,
   refreshTeamTips,
   refreshAccountStatus,
@@ -66,6 +70,11 @@ const {
   closeWindowAndRoute,
   closeWindowsExcept,
 } = useDesktopWindows();
+
+// 里程碑 / 剧情通知轮询（GET /api/notices）：登录且未封禁时按账号与队伍身份维护游标。
+const { pollNotices, resetNotices } = useNotices();
+const { resetStories } = useStories();
+const { resetMilestones } = useMilestones();
 
 const stageEl = ref(null);
 // 每次页面加载都先停在锁屏，点击或按键后进入桌面。
@@ -122,8 +131,11 @@ watch(
 const UNREAD_POLL_MS = 60000;
 // 比赛状态轮询：管理员可能临时调整开赛时间，定时刷新倒计时依据
 const CONTEST_POLL_MS = 60000;
+// 通知轮询：只对登录且未封禁的用户生效
+const NOTICE_POLL_MS = 15000;
 let unreadTimer = null;
 let contestTimer = null;
+let noticeTimer = null;
 let stageResizeObserver = null;
 
 function refreshBadgeIfLoggedIn() {
@@ -138,16 +150,41 @@ function handleVisibilityChange() {
   if (!document.hidden) {
     refreshBadgeIfLoggedIn();
     refreshContestStatus();
+    if (state.user.currentUser && !state.accountStatus?.banned) {
+      pollNotices();
+    }
     // 别的设备可能刚改过线索栏：回到页面时补一次 GET，并且有本地改动就试着上传
     pullClueBoard();
     flushClueBoard();
   }
 }
 
+// 通知游标与账号 / 队伍绑定：身份或队伍变化时丢弃旧游标并重新采基线。
+const noticeScopeKey = computed(() => {
+  const user = state.user.currentUser;
+  if (!user || state.accountStatus?.banned) return "";
+  const uid = user.id ?? user.username ?? "";
+  const team = teamSummary.value;
+  const teamKey = team.loaded ? (team.teamId ?? "none") : "pending";
+  return `${uid}:${teamKey}`;
+});
+
+watch(
+  noticeScopeKey,
+  (scopeKey) => {
+    resetNotices();
+    if (scopeKey) pollNotices();
+  },
+  { immediate: true },
+);
+
 // 登录 / 切换账号后立即刷新一次角标、队伍 tips 与处罚状态。
 watch(
   () => state.user.currentUser,
   (currentUser, previousUser) => {
+    // 剧情通讯与里程碑都是账号 / 队伍级数据，身份变化时先清空上一个账号的状态。
+    resetStories();
+    resetMilestones();
     if (currentUser) {
       refreshUnreadSummary();
       refreshTeamTips();
@@ -241,6 +278,15 @@ onMounted(() => {
       refreshContestStatus();
     }
   }, CONTEST_POLL_MS);
+  noticeTimer = window.setInterval(() => {
+    if (
+      !document.hidden &&
+      state.user.currentUser &&
+      !state.accountStatus?.banned
+    ) {
+      pollNotices();
+    }
+  }, NOTICE_POLL_MS);
   document.addEventListener("visibilitychange", handleVisibilityChange);
   // 任意接口返回 403 E_BANNED / 会话彻底失效时，按情况登出或收敛到申诉页
   window.addEventListener("mistarg:banned", handleBanned);
@@ -256,6 +302,11 @@ onBeforeUnmount(() => {
     clearInterval(contestTimer);
     contestTimer = null;
   }
+  if (noticeTimer !== null) {
+    clearInterval(noticeTimer);
+    noticeTimer = null;
+  }
+  resetNotices();
   if (stageResizeObserver) {
     stageResizeObserver.disconnect();
     stageResizeObserver = null;

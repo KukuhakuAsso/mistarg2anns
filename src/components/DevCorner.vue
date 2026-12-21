@@ -10,6 +10,8 @@ const { testNotStarted, toggleTestNotStarted } = useContestStatus();
 const testEnvironmentAvailable = Boolean(apiConfig.testTicket);
 const testNotStartedAvailable = import.meta.env.DEV || testEnvironmentAvailable;
 const devToolsAvailable = testNotStartedAvailable;
+// 用户端前端版本号，手动维护（与管理端各自单独管理）
+const appVersion = "1.0.0";
 
 const isTestEnvironment = computed(() => apiEnvironment.value === "test");
 
@@ -26,6 +28,7 @@ function toggleApiEnvironment() {
     aria-label="开发人员工具"
   >
     <span class="dev-corner__tag" aria-hidden="true">DEV</span>
+    <span class="dev-corner__version" title="前端版本号">v{{ appVersion }}</span>
     <button
       class="dev-corner__btn"
       :class="{ 'is-active': isTestEnvironment }"
@@ -88,6 +91,16 @@ function toggleApiEnvironment() {
   font-size: 10px;
   letter-spacing: 0.08em;
   color: rgba(255, 255, 255, 0.55);
+  user-select: none;
+}
+
+.dev-corner__version {
+  padding: 0 6px;
+  border-right: 1px solid rgba(255, 255, 255, 0.2);
+  font-family: var(--mono);
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.62);
+  white-space: nowrap;
   user-select: none;
 }
 
